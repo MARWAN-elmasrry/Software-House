@@ -145,7 +145,13 @@
         }
     }
 
+    /* ── Copy button ── */
     & .copy-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-width: 12em; /* same width for "Copy email" and "Copied!" */
         background: transparent;
         color: var(--text-color);
         border: 1.5px solid #2e2e2e;
@@ -156,12 +162,18 @@
         font-weight: 600;
         letter-spacing: 0.03em;
         cursor: pointer;
-        transition: all 0.3s ease;
+        box-shadow: 0 0 0 0 transparent;
+        transition:
+            color 0.3s ease,
+            background-color 0.3s ease,
+            border-color 0.3s ease,
+            box-shadow 0.3s ease,
+            transform 0.3s ease;
         position: relative;
         overflow: hidden;
-        opacity: 0;
-        transform: translateY(20px);
-        animation: fadeInUp 0.6s ease 0.7s forwards;
+        /* `backwards` hides the button during the delay, then releases
+           transform so :hover and :active can move it */
+        animation: fadeInUp 0.6s ease 0.7s backwards;
 
         &::before {
             content: '';
@@ -174,6 +186,12 @@
             background: rgba(163, 230, 53, 0.2);
             transform: translate(-50%, -50%);
             transition: width 0.5s ease, height 0.5s ease;
+        }
+
+        & span {
+            display: inline-block; /* transforms don't apply to inline spans */
+            position: relative;
+            z-index: 1;
         }
 
         &:hover {
@@ -191,56 +209,82 @@
             transform: translateY(0);
         }
 
+        &:focus-visible {
+            outline: 2px solid var(--active-link);
+            outline-offset: 3px;
+        }
+
         &.copied {
             border-color: var(--active-link);
             color: var(--active-link);
+            background-color: color-mix(in srgb, var(--active-link) 12%, transparent);
+            box-shadow: 0 0 16px color-mix(in srgb, var(--active-link) 35%, transparent);
+
+            &::before {
+                width: 220px;
+                height: 220px;
+            }
+
+            & .copy-icon {
+                animation: copyIconPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+
+            & .copy-label {
+                animation: copyLabelBump 0.35s ease;
+            }
         }
-
-        & span {
-            position: relative;
-            z-index: 1;
-        }
     }
+}
 
-    /* ── Keyframes ── */
-    @keyframes floatLeft {
-        0%, 100% { transform: translate(0, 0); }
-        25%       { transform: translate(-10px, -15px); }
-        50%       { transform: translate(-5px, -25px); }
-        75%       { transform: translate(-15px, -10px); }
-    }
+/* ── Keyframes ── */
+@keyframes floatLeft {
+    0%, 100% { transform: translate(0, 0); }
+    25%      { transform: translate(-10px, -15px); }
+    50%      { transform: translate(-5px, -25px); }
+    75%      { transform: translate(-15px, -10px); }
+}
 
-    @keyframes floatRight {
-        0%, 100% { transform: translate(0, 0); }
-        25%       { transform: translate(10px, 15px); }
-        50%       { transform: translate(5px, 25px); }
-        75%       { transform: translate(15px, 10px); }
-    }
+@keyframes floatRight {
+    0%, 100% { transform: translate(0, 0); }
+    25%      { transform: translate(10px, 15px); }
+    50%      { transform: translate(5px, 25px); }
+    75%      { transform: translate(15px, 10px); }
+}
 
-    @keyframes fadeInLeft {
-        from { opacity: 0; transform: translateX(-30px); }
-        to   { opacity: 1; transform: translateX(0); }
-    }
+@keyframes fadeInLeft {
+    from { opacity: 0; transform: translateX(-30px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
 
-    @keyframes fadeInRight {
-        from { opacity: 0; transform: translateX(30px); }
-        to   { opacity: 1; transform: translateX(0); }
-    }
+@keyframes fadeInRight {
+    from { opacity: 0; transform: translateX(30px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
 
-    @keyframes fadeInUp {
-        from { opacity: 0; transform: translateY(20px); }
-        to   { opacity: 1; transform: translateY(0); }
-    }
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
 
-    @keyframes lineGrow {
-        from { height: 0; }
-        to   { height: 80%; }
-    }
+@keyframes lineGrow {
+    from { height: 0; }
+    to   { height: 80%; }
+}
 
-    @keyframes logoFloat {
-        0%, 100% { transform: translateY(0); }
-        50%       { transform: translateY(-10px); }
-    }
+@keyframes logoFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-10px); }
+}
+
+@keyframes copyIconPop {
+    0%   { transform: scale(0) rotate(-90deg); }
+    60%  { transform: scale(1.25) rotate(15deg); }
+    100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes copyLabelBump {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.08); }
 }
 
 /* ── Tablet: 1024px ── */
@@ -410,5 +454,19 @@
 
         & .right::after { height: 80%; }
         & .right img    { animation: none; }
+
+        & .copy-btn.copied .copy-icon,
+        & .copy-btn.copied .copy-label {
+            animation: none;
+        }
+
+        & .copy-btn::before {
+            transition: none;
+        }
+
+        & .copy-btn:hover,
+        & .copy-btn:active {
+            transform: none;
+        }
     }
 }

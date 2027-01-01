@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Footer } from "../../components/footer/footer";
 import { Header } from "../../components/header/header";
 import Linesd from "../../assets/linesd.png";
+import MOD from "../../assets/MOD.png";      // ✅ default import
+import Gadd from "../../assets/gadd.png";    // ✅ default import
 import { getAllBlogs } from "../../api/service/blogServ";
 import "./blog.css";
 
@@ -11,8 +13,7 @@ const REAL_PROJECTS = [
     title: "MODL – Digital Craft",
     description:
       "A digital architecture studio site for parametric design, 3D visualization, and urban simulation — RTL Arabic UI with a dark, editorial aesthetic.",
-    image:
-      "https://drive.google.com/u/0/drive-viewer/AKGpihYBcAEFYbK8wBTWzl0iyyjccY5rvI6lbpeGUTW8JkG4GRGUOILICxMqKC7n6zsEPfjdFR5ENVv9kjDMePH0Wx50RHQDiZqPbbc=s1600-rw-v1?auditContext=forDisplay",
+    image: MOD,
     link: "https://www.modl.work/",
     important: true,
   },
@@ -21,8 +22,7 @@ const REAL_PROJECTS = [
     title: "قدها ولا بس سوالف؟",
     description:
       "An interactive Saudi/Gulf trivia game platform — team-based categories, lifelines, and timers designed for social gatherings.",
-    image:
-      "https://drive.google.com/u/0/drive-viewer/AKGpihYs4zsBLu0TldN3XhE7AC2RXP7qxV6D5SSKiiWlQordS2X4-BLMsnTPtouQje3TPtCeoNVo8vgYCmTRo6SZVul3g2XE1pSBJ5U=s1600-rw-v1?auditContext=forDisplay",
+    image: Gadd,
     link: "https://gaddha.vercel.app/",
     important: false,
   },
@@ -38,10 +38,10 @@ export const Blog = ({ theme, toggleTheme }) => {
       setLoading(true);
       setError(null);
       const res = await getAllBlogs();
-      const data = Array.isArray(res) ? res : res.data ?? [];
+      const data = Array.isArray(res) ? res : res?.data ?? [];
       setProjects(data.length > 0 ? data : REAL_PROJECTS);
     } catch (err) {
-      setError(err.message ?? "Something went wrong");
+      setError(err?.message ?? "Something went wrong");
       setProjects(REAL_PROJECTS);
     } finally {
       setLoading(false);
@@ -73,6 +73,12 @@ export const Blog = ({ theme, toggleTheme }) => {
             </div>
 
             <div className="blog-info">
+              {error && (
+                <p className="blog-error" role="alert">
+                  {error}
+                </p>
+              )}
+
               <div className="cards">
                 {loading && (
                   <div className="loader-wrapper">
