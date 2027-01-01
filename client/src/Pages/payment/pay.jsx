@@ -22,15 +22,17 @@ const getTodayFormatted = () => new Date().toLocaleDateString("en-US", { month: 
 
 const SECTION_LABELS = { web: "🌐 Web", ai: "🤖 AI", mobile: "📱 Mobile", embedded: "🔌 Embedded", "3d": "🎲 3D" };
 
-const VODAFONE_CASH_NUMBER = "01012106005";
-const MAX_B64_BYTES        = 2 * 1024 * 1024;
-const DISCOUNT_AMOUNT      = 5000;
+const VODAFONE_CASH_NUMBER  = "01012106005";
+// FIX 1: Removed the '+' sign. WhatsApp API requires digits only.
+const WHATSAPP_ORDER_NUMBER = "201012106005"; 
+const MAX_B64_BYTES         = 2 * 1024 * 1024;
+const DISCOUNT_AMOUNT       = 5000;
 
 // Tier mapping - maps plan names to their tier level
 const TIER_MAP = {
     // Web tiers
     "Easy": "starter",
-    "Medium": "pro", 
+    "Medium": "pro",
     "Advanced": "enterprise",
     // AI tiers
     "AI Starter": "starter",
@@ -137,7 +139,7 @@ export const Payment = ({ theme, toggleTheme }) => {
     const [projectName,    setProjectName]    = useState("");
     const [clientName,     setClientName]     = useState("");
     const [senderName,     setSenderName]     = useState("");
-    const [whatsappNum,    setWhatsappNum]     = useState("");
+    const [whatsappNum,    setWhatsappNum]    = useState("");
     const [screenshot,     setScreenshot]     = useState(null);
     const [screenshotPrev, setScreenshotPrev] = useState(null);
     const [screenshotB64,  setScreenshotB64]  = useState("");
@@ -146,6 +148,7 @@ export const Payment = ({ theme, toggleTheme }) => {
     const [submitting,     setSubmitting]     = useState(false);
     const [submitError,    setSubmitError]    = useState(null);
     const [submitted,      setSubmitted]      = useState(false);
+    const [whatsappUrl,    setWhatsappUrl]    = useState("");
 
     const { state }  = useLocation();
     const ActiveLink = "var(--active-link)";
@@ -157,7 +160,7 @@ export const Payment = ({ theme, toggleTheme }) => {
 
     // Generate addons dynamically based on the selected plan's tier
     const sectionAddons = getAddonsForPlan(selectedPlan.name, selectedPlan.section);
-    
+
     const [addonState, setAddonState] = useState(
         Object.fromEntries(sectionAddons.map((a) => [a.key, false]))
     );
@@ -168,6 +171,8 @@ export const Payment = ({ theme, toggleTheme }) => {
     const addonsTotal = sectionAddons.reduce((sum, a) => sum + (addonState[a.key] ? a.price : 0), 0);
     const total       = subtotalDiscounted + addonsTotal;
     const deposit     = Math.round(total * 0.30);
+
+    const activeAddons = sectionAddons.filter((a) => addonState[a.key]);
 
     const handleScreenshot = async (e) => {
         const file = e.target.files[0];
@@ -193,6 +198,32 @@ export const Payment = ({ theme, toggleTheme }) => {
         }
     };
 
+    const buildWhatsappUrl = () => {
+        const addonNames = activeAddons.map((a) => a.label.replace(/^[^\s]+\s/, ""));
+
+        const message = [
+            "*New Project Request*",
+            "",
+            `Project: ${projectName.trim()}`,
+            `Client: ${clientName.trim()}`,
+            `Transfer name: ${senderName.trim()}`,
+            `WhatsApp: ${whatsappNum.trim()}`,
+            "",
+            `Plan: ${selectedPlan.name} (${selectedPlan.section})`,
+            `Add-ons: ${addonNames.join(", ") || "None"}`,
+            `Total: ${formatPrice(total)}`,
+            `Deposit (30%): ${formatPrice(deposit)}`,
+            `On delivery: ${formatPrice(total - deposit)}`,
+            `Date: ${getTodayFormatted()}`,
+            "",
+            "I will attach the payment screenshot here.",
+        ].join("\n");
+
+        return `https://wa.me/${WHATSAPP_ORDER_NUMBER}?text=${encodeURIComponent(message)}`;
+    };
+
+    // FIX 2: Opens WhatsApp IMMEDIATELY to prevent browser popup blockers, 
+    // and makes the API call "fire-and-forget" so a 404 won't block the redirect.
     const handleConfirm = async () => {
         if (!projectName.trim() || !clientName.trim()) { setSubmitError("Please fill in Project Name and Client Name."); return; }
         if (!senderName.trim())  { setSubmitError("Please enter the name used for the Vodafone Cash / Instapay transfer."); return; }
@@ -203,6 +234,25 @@ export const Payment = ({ theme, toggleTheme }) => {
 
         setSubmitError(null);
         setSubmitting(true);
+
+        const url = buildWhatsappUrl();
+
+        // OPEN WHATSAPP IMMEDIATELY. This preserves the "user click" permission.
+        const waTab = window.open(url, "_blank");
+        
+        if (!waTab) {
+            setSubmitError("Popup was blocked. Please allow popups for this site to open WhatsApp.");
+            setSubmitting(false);
+            return;
+        }
+
+        // Update UI to show success immediately
+        setWhatsappUrl(url);
+        setSubmitted(true);
+        setSubmitting(false);
+
+        // FIRE-AND-FORGET the backend API call. 
+        // We don't 'await' it at the top level, so it won't block the UI or the WhatsApp tab.
         try {
             await createProject({
                 name:              projectName.trim(),
@@ -221,15 +271,12 @@ export const Payment = ({ theme, toggleTheme }) => {
                 depositPaid:       false,
                 depositAmount:     deposit,
             });
-            setSubmitted(true);
-        } catch (err) {
-            setSubmitError(typeof err === "string" ? err : "Something went wrong. Please try again.");
-        } finally {
-            setSubmitting(false);
+            console.log("Project saved to backend successfully.");
+        } catch (apiError) {
+            // If the backend is down or returns 404, it logs here but DOES NOT break the WhatsApp experience.
+            console.warn("Backend API failed (e.g., 404), but WhatsApp was opened successfully:", apiError);
         }
     };
-
-    const activeAddons = sectionAddons.filter((a) => addonState[a.key]);
 
     return (
         <div data-theme={theme}>
@@ -418,7 +465,16 @@ export const Payment = ({ theme, toggleTheme }) => {
                                 <div className="pay-submitted-msg">
                                     <div className="pay-submitted-msg__icon">✓</div>
                                     <p className="pay-submitted-msg__title">Request Submitted!</p>
-                                    <p className="pay-submitted-msg__sub">We'll review your payment and reach out via WhatsApp within 24 hours.</p>
+                                    <p className="pay-submitted-msg__sub">Press send in WhatsApp and attach your payment screenshot.</p>
+                                    <a
+                                        className="pay-confirm-btn"
+                                        href={whatsappUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ display: "flex", justifyContent: "center", textDecoration: "none" }}
+                                    >
+                                        Open WhatsApp
+                                    </a>
                                 </div>
                             ) : (
                                 <button className="pay-confirm-btn" onClick={handleConfirm} disabled={submitting || compressing}>
