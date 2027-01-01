@@ -23,7 +23,8 @@ const getTodayFormatted = () => new Date().toLocaleDateString("en-US", { month: 
 const SECTION_LABELS = { web: "🌐 Web", ai: "🤖 AI", mobile: "📱 Mobile", embedded: "🔌 Embedded", "3d": "🎲 3D" };
 
 const VODAFONE_CASH_NUMBER  = "01012106005";
-const WHATSAPP_ORDER_NUMBER = "+201012106005";
+// FIX 1: Removed the '+' sign. WhatsApp API requires digits only.
+const WHATSAPP_ORDER_NUMBER = "201012106005"; 
 const MAX_B64_BYTES         = 2 * 1024 * 1024;
 const DISCOUNT_AMOUNT       = 5000;
 
@@ -138,7 +139,7 @@ export const Payment = ({ theme, toggleTheme }) => {
     const [projectName,    setProjectName]    = useState("");
     const [clientName,     setClientName]     = useState("");
     const [senderName,     setSenderName]     = useState("");
-    const [whatsappNum,    setWhatsappNum]     = useState("");
+    const [whatsappNum,    setWhatsappNum]    = useState("");
     const [screenshot,     setScreenshot]     = useState(null);
     const [screenshotPrev, setScreenshotPrev] = useState(null);
     const [screenshotB64,  setScreenshotB64]  = useState("");
@@ -221,8 +222,9 @@ export const Payment = ({ theme, toggleTheme }) => {
         return `https://wa.me/${WHATSAPP_ORDER_NUMBER}?text=${encodeURIComponent(message)}`;
     };
 
-        const handleConfirm = async () => {
-        // 1. Validations
+    // FIX 2: Opens WhatsApp IMMEDIATELY to prevent browser popup blockers, 
+    // and makes the API call "fire-and-forget" so a 404 won't block the redirect.
+    const handleConfirm = async () => {
         if (!projectName.trim() || !clientName.trim()) { setSubmitError("Please fill in Project Name and Client Name."); return; }
         if (!senderName.trim())  { setSubmitError("Please enter the name used for the Vodafone Cash / Instapay transfer."); return; }
         if (!whatsappNum.trim()) { setSubmitError("Please enter your WhatsApp number."); return; }
@@ -235,50 +237,44 @@ export const Payment = ({ theme, toggleTheme }) => {
 
         const url = buildWhatsappUrl();
 
-        // 2. Open the tab immediately to prevent browser popup blockers
-        const waTab = window.open("", "_blank");
-        if (waTab) waTab.opener = null;
-
-        try {
-            // 3. Try to save to the backend. 
-            // If it fails (e.g., 404 because the API isn't ready), we catch it and continue.
-            try {
-                await createProject({
-                    name:              projectName.trim(),
-                    client:            clientName.trim(),
-                    price:             total,
-                    mobileAddon:       addonState.mobileAddon ?? false,
-                    webAddon:          addonState.webAddon    ?? false,
-                    aiAddon:           addonState.aiAddon     ?? false,
-                    section:           selectedPlan.section   ?? "web",
-                    due:               getTodayFormatted(),
-                    status:            "review",
-                    progress:          0,
-                    senderName:        senderName.trim(),
-                    whatsappNumber:    whatsappNum.trim(),
-                    paymentScreenshot: screenshotB64,
-                    depositPaid:       false,
-                    depositAmount:     deposit,
-                });
-            } catch (apiError) {
-                // Log the error but DO NOT throw it, so WhatsApp still opens
-                console.warn("Backend API failed (e.g., 404), but proceeding to WhatsApp:", apiError);
-            }
-
-            // 4. Proceed to WhatsApp regardless of backend success/failure
-            setWhatsappUrl(url);
-            setSubmitted(true);
-            
-            if (waTab) {
-                waTab.location.href = url;
-            } else {
-                setSubmitError("Popup was blocked. Please allow popups for this site to open WhatsApp.");
-            }
-        } catch (err) {
-            if (waTab) waTab.close();
-            setSubmitError(typeof err === "string" ? err : "Something went wrong. Please try again.");
-        } finally {
+        // OPEN WHATSAPP IMMEDIATELY. This preserves the "user click" permission.
+        const waTab = window.open(url, "_blank");
+        
+        if (!waTab) {
+            setSubmitError("Popup was blocked. Please allow popups for this site to open WhatsApp.");
             setSubmitting(false);
+            return;
+        }
+
+        // Update UI to show success immediately
+        setWhatsappUrl(url);
+        setSubmitted(true);
+        setSubmitting(false);
+
+        // FIRE-AND-FORGET the backend API call. 
+        // We don't 'await' it at the top level, so it won't block the UI or the WhatsApp tab.
+        try {
+            await createProject({
+                name:              projectName.trim(),
+                client:            clientName.trim(),
+                price:             total,
+                mobileAddon:       addonState.mobileAddon ?? false,
+                webAddon:          addonState.webAddon    ?? false,
+                aiAddon:           addonState.aiAddon     ?? false,
+                section:           selectedPlan.section   ?? "web",
+                due:               getTodayFormatted(),
+                status:            "review",
+                progress:          0,
+                senderName:        senderName.trim(),
+                whatsappNumber:    whatsappNum.trim(),
+                paymentScreenshot: screenshotB64,
+                depositPaid:       false,
+                depositAmount:     deposit,
+            });
+            console.log("Project saved to backend successfully.");
+        } catch (apiError) {
+            // If the backend is down or returns 404, it logs here but DOES NOT break the WhatsApp experience.
+            console.warn("Backend API failed (e.g., 404), but WhatsApp was opened successfully:", apiError);
         }
     };
 
